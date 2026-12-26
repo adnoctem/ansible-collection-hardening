@@ -68,7 +68,7 @@ None.
 
 ## License
 
-Proprietary
+MIT
 
 ## Author Information
 
