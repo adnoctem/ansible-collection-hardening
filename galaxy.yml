@@ -1,26 +1,47 @@
 ---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
 namespace: adnoctem
 name: hardening
-version: 0.0.1
+# Set by scripts/release-create.sh when a release is prepared.
+version: 0.1.0
 readme: README.md
 authors:
-  - Maximilian Gindorfer <info@mvprowess.com>
-description: Ansible collection for server hardening
-license_file: "LICENSE"
+  - Ad Noctem Collective
+  - MVProwess <info@mvprowess.com>
+description: Ansible roles that harden Debian and Ubuntu servers, starting with a ufw packet filter that keeps SSH open
+license:
+  - MIT
 tags:
-  - ubuntu
-  - server
-  - configuration
-  - hardening
+  - security
+  - firewall
+  - ufw
+  - linux
 dependencies: {}
 repository: https://github.com/adnoctem/ansible-collection-hardening
-documentation: https://github.com/adnoctem/ansible-collection-hardening
-homepage: https://github.com/adnoctem
+documentation: https://github.com/adnoctem/ansible-collection-hardening/blob/main/docs/USAGE.md
+homepage: https://github.com/adnoctem/ansible-collection-hardening
 issues: https://github.com/adnoctem/ansible-collection-hardening/issues
+# The archive holds the roles, the metadata and the documents a user reads;
+# everything that only develops or tests the collection stays out.
 build_ignore:
-  - .gitignore
-  - LICENSE
-  - Makefile
-  - AUTHORS
-  - .vscode
+  - .cache
   - .github
+  - .gitignore
+  - .pre-commit-config.yaml
+  - .releaserc
+  - .venv
+  - AGENTS.md
+  - Makefile
+  - dist
+  - docs/AGENTS.md
+  - docs/CONTRIBUTING.md
+  - docs/TODO.md
+  - extensions
+  - roles/fail2ban
+  - pyproject.toml
+  - scripts
+  - secrets
+  - tests
+  - uv.lock
