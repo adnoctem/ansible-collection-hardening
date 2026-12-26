@@ -1,0 +1,68 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Stop unless the host runs a supported release with systemd
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['service_mgr'] == 'systemd'
+      - ansible_facts['distribution_release'] in __ufw_supported_releases.get(ansible_facts['distribution'], [])
+    fail_msg: >-
+      The ufw role supports Debian 13 (trixie) and Ubuntu 24.04 (noble) and 26.04 (resolute) with systemd. This host
+      runs {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      ({{ ansible_facts['distribution_release'] }}) with {{ ansible_facts['service_mgr'] }}.
+    quiet: true
+
+# As the connecting user, not through become: sudo does not pass
+# SSH_CONNECTION on.
+- name: Read the SSH connection the play uses
+  ansible.builtin.command:
+    cmd: printenv SSH_CONNECTION
+  become: false
+  register: __ufw_ssh_connection
+  changed_when: false
+  failed_when: false
+
+- name: Stop if the SSH port the play is connected through is unknown
+  ansible.builtin.assert:
+    that:
+      - not ufw_enabled or not __ufw_over_ssh or __ufw_connection_port | length > 0
+      - ufw_ssh_port | int == 0 or __ufw_connection_port | length == 0 or ufw_ssh_port | int == __ufw_connection_port | int
+    fail_msg: >-
+      The role allows the SSH port the play is connected through before it enables ufw, and could not tell which one it
+      is{{ (' (the connection uses ' ~ __ufw_connection_port ~ ', ufw_ssh_port names ' ~ ufw_ssh_port ~ ')')
+      if __ufw_connection_port | length > 0 else '' }}. Nothing was changed.
+    quiet: true
+
+- name: Stop if a rule is malformed
+  ansible.builtin.assert:
+    that:
+      - (item['port'] | default('') | string) is match('^([0-9]+(:[0-9]+)?(,[0-9]+(:[0-9]+)?)*)?$')
+      - (item['from_port'] | default('') | string) is match('^([0-9]+(:[0-9]+)?(,[0-9]+(:[0-9]+)?)*)?$')
+      - (item['port'] | default('') | string) is not search('[:,]') or item['proto'] | default('any') != 'any'
+      - item['from'] | default('any') is match('^(any|[0-9A-Fa-f:.]+(/[0-9]{1,3})?)$')
+      - item['to'] | default('any') is match('^(any|[0-9A-Fa-f:.]+(/[0-9]{1,3})?)$')
+      - item['interface'] | default('eth0') is match('^[A-Za-z0-9_.@-]{1,15}$')
+      - item['comment'] | default('') is not search('[\n\r]')
+    fail_msg: >-
+      A rule in ufw_rules is malformed: ports are numbers, ranges as 60000:61000 or comma-separated lists, which need
+      proto tcp or udp; addresses are any or an address with an optional prefix length. Nothing was changed.
+    quiet: true
+  loop: "{{ ufw_rules }}"
+
+# ufw takes the first rule that matches. A rule that denies the SSH port
+# could come before the role's own rule on a host that has it already.
+- name: Stop if a rule would deny the SSH port
+  ansible.builtin.assert:
+    that:
+      - __ufw_allowed_ssh_port | length == 0 or not __ufw_denies_ssh
+    fail_msg: >-
+      ufw_rules denies or rejects incoming traffic to port {{ __ufw_allowed_ssh_port }}, which SSH uses. Nothing was
+      changed.
+    quiet: true
+  loop: "{{ ufw_rules }}"
+  vars:
+    __ufw_denies_ssh: >-
+      {{ item['rule'] | default('allow') in ['deny', 'reject'] and item['direction'] | default('in') == 'in'
+      and not item['route'] | default(false) and item['state'] | default('present') == 'present'
+      and __ufw_allowed_ssh_port | string in (item['port'] | default('') | string).split(',') }}

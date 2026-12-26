@@ -1,0 +1,15 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Check that the host, the rules and the connection are safe to filter
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Install ufw
+  ansible.builtin.import_tasks: install.yml
+
+- name: Allow the SSH connection and add the rules
+  ansible.builtin.import_tasks: rules.yml
+
+- name: Set the policies and enable ufw
+  ansible.builtin.import_tasks: configure.yml

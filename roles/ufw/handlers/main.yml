@@ -1,0 +1,10 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# Only an enabled ufw has rules loaded that a reload would replace.
+- name: Reload ufw
+  ansible.builtin.command:
+    cmd: ufw reload
+  register: __ufw_reload
+  changed_when: __ufw_reload.stdout is not search('not enabled')

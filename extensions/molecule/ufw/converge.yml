@@ -1,0 +1,27 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# The packet filter rules ufw writes stay in each container's own network
+# namespace. The play reaches the containers through Docker rather than SSH,
+# so ufw_ssh_port names the port to keep open.
+- name: Converge
+  hosts: molecule
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Apply the ufw role
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.ufw
+      vars:
+        ufw_ssh_port: 22
+        ufw_rules:
+          - port: "80"
+            proto: tcp
+            comment: Web
+          - port: 60000:61000
+            proto: udp
+            comment: Mosh
+          - from: 198.51.100.0/24
+            port: "5432"
+            proto: tcp

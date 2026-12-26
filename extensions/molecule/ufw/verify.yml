@@ -1,0 +1,152 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Verify the configuration
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Ask ufw for its state and rules
+      ansible.builtin.command:
+        cmd: ufw status verbose
+      register: __verify_status
+      changed_when: false
+
+    - name: Check that ufw is enabled with the policies and rules of the converge
+      ansible.builtin.assert:
+        that:
+          - __verify_status.stdout is search('Status:\s+active')
+          - __verify_status.stdout is search('Default:\s+deny \(incoming\), allow \(outgoing\), deny \(routed\)')
+          - __verify_status.stdout is search('Logging:\s+on \(low\)')
+          - __verify_status.stdout is search('22/tcp\s+ALLOW IN\s+Anywhere\s+# SSH, kept open by the ufw role')
+          - __verify_status.stdout is search('80/tcp\s+ALLOW IN\s+Anywhere\s+# Web')
+          - __verify_status.stdout is search('60000:61000/udp\s+ALLOW IN\s+Anywhere')
+          - __verify_status.stdout is search('5432/tcp\s+ALLOW IN\s+198\.51\.100\.0/24')
+          - __verify_status.stdout is search('22/tcp \(v6\)\s+ALLOW IN')
+        quiet: true
+
+    # The role allows SSH before anything else, so it is the first rule.
+    - name: Ask ufw for the order of its rules
+      ansible.builtin.command:
+        cmd: ufw status numbered
+      register: __verify_numbered
+      changed_when: false
+
+    - name: Check that the SSH rule comes first
+      ansible.builtin.assert:
+        that:
+          - __verify_numbered.stdout is search('\[ 1\] 22/tcp\s+ALLOW IN')
+        quiet: true
+
+    - name: Read the state of the services
+      ansible.builtin.service_facts:
+
+    - name: Check that ufw loads its rules at boot
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['services']['ufw.service']['status'] == 'enabled'
+        quiet: true
+
+    # Two listeners per container: port 80 is allowed, 8081 is not.
+    - name: Start a web server on an allowed and on a filtered port
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --unit=molecule-http-{{ item }}
+          - --collect
+          - python3
+          - -m
+          - http.server
+          - "{{ item }}"
+      loop: ["80", "8081"]
+      changed_when: false
+
+    - name: Wait for both listeners
+      ansible.builtin.wait_for:
+        port: "{{ item }}"
+        timeout: 30
+      loop: [80, 8081]
+
+# Each test system connects to the next one's address, through the network
+# Docker gives the containers. Not through delegate_to: the inventory names
+# the container after inventory_hostname, which delegation keeps.
+- name: Verify the filtering from a neighbor
+  hosts: molecule
+  gather_facts: false
+  vars:
+    __verify_hosts: "{{ groups['molecule'] }}"
+    __verify_next: "{{ __verify_hosts[(__verify_hosts.index(inventory_hostname) + 1) % (__verify_hosts | length)] }}"
+    __verify_target: "{{ hostvars[__verify_next]['ansible_facts']['default_ipv4']['address'] }}"
+  tasks:
+    - name: Reach the next test system's allowed port
+      ansible.builtin.uri:
+        url: http://{{ __verify_target }}:80/
+        timeout: 5
+
+    - name: Fail to reach the next test system's filtered port
+      ansible.builtin.uri:
+        url: http://{{ __verify_target }}:8081/
+        timeout: 5
+      register: __verify_filtered
+      failed_when: __verify_filtered.status != -1
+
+    - name: Stop the web servers
+      ansible.builtin.systemd_service:
+        name: molecule-http-{{ item }}.service
+        state: stopped
+      loop: ["80", "8081"]
+      changed_when: false
+
+- name: Verify the refusals
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Apply the role with a rule that denies SSH
+      block:
+        - name: Apply the role with a deny rule for port 22
+          ansible.builtin.include_role:
+            name: adnoctem.hardening.ufw
+          vars:
+            ufw_ssh_port: 22
+            ufw_rules:
+              - rule: deny
+                port: "22"
+                proto: tcp
+
+        - name: Fail because the role accepted the rule
+          ansible.builtin.fail:
+            msg: The role added a rule that denies SSH.
+      rescue:
+        - name: Check that the role stopped at the SSH check
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task['name'] == 'Stop if a rule would deny the SSH port'
+            quiet: true
+
+    - name: Apply the role with a port range for any protocol
+      block:
+        - name: Apply the role with a malformed rule
+          ansible.builtin.include_role:
+            name: adnoctem.hardening.ufw
+          vars:
+            ufw_ssh_port: 22
+            ufw_rules:
+              - port: 7000:7010
+
+        - name: Fail because the role accepted the rule
+          ansible.builtin.fail:
+            msg: The role added a port range without a protocol.
+      rescue:
+        - name: Ask ufw for its rules after the failed runs
+          ansible.builtin.command:
+            cmd: ufw status
+          register: __verify_status_after
+          changed_when: false
+
+        - name: Check that the role stopped before adding anything
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task['name'] == 'Stop if a rule is malformed'
+              - __verify_status_after.stdout is not search('7000:7010')
+              - __verify_status_after.stdout is not search('22/tcp\s+DENY')
+            quiet: true

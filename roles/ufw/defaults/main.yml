@@ -1,0 +1,17 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# Every variable is described in meta/argument_specs.yml, which Ansible checks
+# before the role runs; `ansible-doc --type role adnoctem.hardening.ufw`
+# prints it.
+
+ufw_enabled: true
+ufw_default_incoming: deny
+ufw_default_outgoing: allow
+ufw_default_routed: deny
+ufw_logging: low
+ufw_ipv6: true
+ufw_ssh_port: 0
+ufw_ssh_rule: allow
+ufw_rules: []

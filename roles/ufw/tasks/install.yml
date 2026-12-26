@@ -1,0 +1,10 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: "{{ __ufw_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

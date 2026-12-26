@@ -1,0 +1,129 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+argument_specs:
+  main:
+    short_description: Filter incoming traffic with ufw without locking out the SSH connection
+    description:
+      - Installs ufw, sets its default policies and logging, adds the rules in O(ufw_rules) and enables it.
+      - Before ufw is enabled or a policy changes, the role allows the port the play is connected through over SSH. It
+        stops before its first change when it cannot tell that port, or when a rule would deny it.
+      - Containers that Docker publishes with C(--publish) bypass ufw, because Docker's own packet filter rules see the
+        traffic first.
+      - Supports Debian 13 and Ubuntu 24.04 and 26.04 with systemd, and stops with a message on any other system.
+    author:
+      - Ad Noctem Collective
+    options:
+      ufw_enabled:
+        type: bool
+        default: true
+        description:
+          - Enable ufw now and at boot. V(false) disables it and keeps its rules.
+      ufw_default_incoming:
+        type: str
+        choices: [allow, deny, reject]
+        default: deny
+        description:
+          - What happens to incoming traffic no rule allows.
+      ufw_default_outgoing:
+        type: str
+        choices: [allow, deny, reject]
+        default: allow
+        description:
+          - What happens to outgoing traffic no rule matches.
+      ufw_default_routed:
+        type: str
+        choices: [allow, deny, reject]
+        default: deny
+        description:
+          - What happens to traffic the host forwards that no route rule matches. Docker manages forwarding to its
+            containers with its own rules.
+      ufw_logging:
+        type: str
+        choices: ["off", low, medium, high, full]
+        default: low
+        description:
+          - How much ufw logs. V(low) logs blocked packets that match no rule, rate-limited.
+      ufw_ipv6:
+        type: bool
+        default: true
+        description:
+          - Filter IPv6 as well as IPv4. Without it, IPv6 traffic is not filtered at all.
+      ufw_ssh_port:
+        type: int
+        default: 0
+        description:
+          - The SSH port to allow when the play does not connect over SSH, such as a play that runs on the host itself.
+            V(0) allows none.
+          - Over SSH the role allows the port the connection uses and stops if this option names another one.
+      ufw_ssh_rule:
+        type: str
+        choices: [allow, limit]
+        default: allow
+        description:
+          - How the SSH port is allowed. V(limit) refuses an address that opens six or more connections within 30
+            seconds, which can also refuse Ansible runs that open many connections in parallel.
+      ufw_rules:
+        type: list
+        elements: dict
+        default: []
+        description:
+          - Rules added after the SSH rule, in this order. Rules that are not listed are kept; remove one with
+            O(ufw_rules[].state=absent).
+        options:
+          rule:
+            type: str
+            choices: [allow, deny, reject, limit]
+            default: allow
+            description:
+              - What happens to matching traffic.
+          direction:
+            type: str
+            choices: [in, out]
+            default: in
+            description:
+              - Incoming or outgoing traffic.
+          interface:
+            type: str
+            description:
+              - The network interface the rule applies to, such as C(eth0). All when left out.
+          route:
+            type: bool
+            default: false
+            description:
+              - Match traffic the host forwards rather than traffic for the host itself.
+          proto:
+            type: str
+            choices: [any, tcp, udp]
+            default: any
+            description:
+              - The protocol. A port range or list needs V(tcp) or V(udp).
+          from:
+            type: str
+            default: any
+            description:
+              - The source address or network, such as C(198.51.100.0/24).
+          from_port:
+            type: str
+            description:
+              - The source port.
+          to:
+            type: str
+            default: any
+            description:
+              - The destination address or network.
+          port:
+            type: str
+            description:
+              - The destination port, a range such as C(60000:61000) or a comma-separated list.
+          comment:
+            type: str
+            description:
+              - A comment ufw shows with the rule.
+          state:
+            type: str
+            choices: [present, absent]
+            default: present
+            description:
+              - V(absent) removes a rule with the same specification.

@@ -1,0 +1,129 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# The ufw role on the runner itself, reached over SSH as on a real server:
+# the role has to find the port of the connection and allow it before it
+# enables ufw, and the play has to keep running afterwards. A container on
+# the runner then checks that the host filters what reaches it through its
+# Docker bridge. `make test-runner` runs it twice and fails if the second
+# run changes anything.
+- name: Refuse to run anywhere but on a GitHub-hosted runner
+  ansible.builtin.import_playbook: guard.yml
+
+- name: Let Ansible reach the runner over SSH
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  vars:
+    __runner_user: "{{ lookup('ansible.builtin.env', 'USER') }}"
+    __runner_key: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/ufw_runner_test"
+  tasks:
+    - name: Install and start the SSH server
+      become: true
+      block:
+        - name: Install the SSH server
+          ansible.builtin.apt:
+            name: openssh-server
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Start the SSH server
+          ansible.builtin.systemd_service:
+            name: ssh.service
+            state: started
+
+    - name: Create a key for the test connection
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, ufw-runner-test, -f, "{{ __runner_key }}"]
+        creates: "{{ __runner_key }}"
+
+    - name: Read the key
+      ansible.builtin.slurp:
+        src: "{{ __runner_key }}.pub"
+      register: __runner_public_key
+
+    - name: Authorize the key for the runner's user
+      ansible.builtin.lineinfile:
+        path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/authorized_keys"
+        line: "{{ __runner_public_key.content | b64decode | trim }}"
+        create: true
+        mode: "0600"
+
+    - name: Add the runner as a host reached over SSH
+      ansible.builtin.add_host:
+        name: runner-ssh
+        ansible_host: "{{ ansible_facts['default_ipv4']['address'] }}"
+        ansible_connection: ansible.builtin.ssh
+        ansible_user: "{{ __runner_user }}"
+        ansible_ssh_private_key_file: "{{ __runner_key }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/dev/null
+        ansible_python_interpreter: /usr/bin/python3
+
+- name: Enable ufw over the SSH connection
+  hosts: runner-ssh
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Apply the ufw role
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.ufw
+      vars:
+        ufw_rules:
+          - port: "80"
+            proto: tcp
+
+- name: Verify over the same connection
+  hosts: runner-ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Ask ufw for its state
+      ansible.builtin.command:
+        cmd: ufw status
+      register: __runner_status
+      changed_when: false
+
+    - name: Check that ufw is enabled and allows the SSH port first
+      ansible.builtin.assert:
+        that:
+          - __runner_status.stdout is search('Status:\s+active')
+          - __runner_status.stdout is search('22/tcp\s+ALLOW')
+        quiet: true
+
+    - name: Start a listener on a port no rule allows
+      ansible.builtin.command:
+        argv: [systemd-run, --unit=ufw-runner-test-http, --collect, python3, -m, http.server, "8081"]
+      changed_when: false
+
+    # From a container, the traffic arrives on the Docker bridge and passes
+    # the host's INPUT chain, unlike traffic from the host to itself.
+    - name: Connect to the host's SSH and filtered ports from a container
+      ansible.builtin.command:
+        argv:
+          - docker
+          - run
+          - --rm
+          - docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+          - sh
+          - -c
+          - >-
+            gateway=$(ip route | awk '/^default/ {print $3}');
+            nc -z -w 5 "$gateway" 22 && echo ssh-open;
+            nc -z -w 5 "$gateway" 8081 || echo filtered-closed
+      register: __runner_probe
+      changed_when: false
+
+    - name: Stop the listener
+      ansible.builtin.systemd_service:
+        name: ufw-runner-test-http.service
+        state: stopped
+      changed_when: false
+
+    - name: Check that SSH is reachable and the other port is filtered
+      ansible.builtin.assert:
+        that:
+          - "'ssh-open' in __runner_probe.stdout_lines"
+          - "'filtered-closed' in __runner_probe.stdout_lines"
+        quiet: true

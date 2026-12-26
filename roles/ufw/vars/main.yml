@@ -1,0 +1,45 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# The releases the role is tested on, by distribution and codename.
+__ufw_supported_releases:
+  Debian:
+    - trixie
+  Ubuntu:
+    - noble
+    - resolute
+
+__ufw_packages:
+  - ufw
+
+__ufw_defaults_file: /etc/default/ufw
+__ufw_config_file: /etc/ufw/ufw.conf
+
+# How ufw's policies are written in /etc/default/ufw.
+__ufw_policy_targets:
+  allow: ACCEPT
+  deny: DROP
+  reject: REJECT
+
+# The connection plugins that reach the host over SSH, so that a packet
+# filter on the host can cut them off.
+__ufw_ssh_connections:
+  - ssh
+  - ansible.builtin.ssh
+  - ansible.legacy.ssh
+  - paramiko
+  - paramiko_ssh
+  - ansible.builtin.paramiko_ssh
+  - ansible.legacy.paramiko_ssh
+
+# The port sshd answered the current connection on, the fourth field of
+# SSH_CONNECTION as the login shell received it; empty without SSH.
+__ufw_connection_port: "{{ (__ufw_ssh_connection.stdout | default('')).split()[3] | default('') }}"
+__ufw_over_ssh: "{{ (ansible_connection | default('ssh')) in __ufw_ssh_connections }}"
+
+# The port allowed before ufw is enabled: the one the play is connected
+# through, or ufw_ssh_port when the connection does not use SSH.
+__ufw_allowed_ssh_port: >-
+  {{ (__ufw_connection_port if __ufw_connection_port | length > 0
+  else (ufw_ssh_port | string if ufw_ssh_port | int > 0 else '')) | string }}

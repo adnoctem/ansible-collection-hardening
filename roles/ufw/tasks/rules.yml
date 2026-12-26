@@ -1,0 +1,50 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# Rules are added to ufw's own files whether it is enabled or not, and take
+# effect at once when it is. ufw reports an existing rule as skipped and a
+# rule it did not have to delete as non-existent, which is what tells a
+# change from none.
+
+- name: Allow the SSH port first
+  ansible.builtin.command:
+    argv:
+      - ufw
+      - "{{ ufw_ssh_rule }}"
+      - proto
+      - tcp
+      - from
+      - any
+      - to
+      - any
+      - port
+      - "{{ __ufw_allowed_ssh_port }}"
+      - comment
+      - SSH, kept open by the ufw role
+  register: __ufw_ssh_rule_result
+  changed_when: __ufw_ssh_rule_result.stdout is search('Rule(s)? (added|updated)')
+  when: __ufw_allowed_ssh_port | length > 0
+
+- name: Add and remove the rules
+  ansible.builtin.command:
+    argv: "{{ __ufw_rule_argv }}"
+  loop: "{{ ufw_rules }}"
+  loop_control:
+    label: "{{ __ufw_rule_argv[1:] | join(' ') }}"
+  register: __ufw_rule_result
+  changed_when: __ufw_rule_result.stdout is search('Rule(s)? (added|updated|deleted)')
+  vars:
+    __ufw_absent: "{{ item['state'] | default('present') == 'absent' }}"
+    __ufw_rule_argv: >-
+      {{ ['ufw']
+      + (['delete'] if __ufw_absent else [])
+      + (['route'] if item['route'] | default(false) else [])
+      + [item['rule'] | default('allow'), item['direction'] | default('in')]
+      + (['on', item['interface']] if item['interface'] is defined else [])
+      + (['proto', item['proto']] if item['proto'] | default('any') != 'any' else [])
+      + ['from', item['from'] | default('any')]
+      + (['port', item['from_port'] | string] if item['from_port'] is defined else [])
+      + ['to', item['to'] | default('any')]
+      + (['port', item['port'] | string] if item['port'] is defined else [])
+      + (['comment', item['comment']] if item['comment'] is defined and not __ufw_absent else []) }}

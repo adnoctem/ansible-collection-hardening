@@ -1,0 +1,80 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Filter IPv6 as well, or not
+  ansible.builtin.lineinfile:
+    path: "{{ __ufw_defaults_file }}"
+    regexp: ^IPV6=
+    line: IPV6={{ ufw_ipv6 | ternary('yes', 'no') }}
+  notify: Reload ufw
+
+- name: Read the current policies and log level
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "{{ __ufw_defaults_file }}"
+    - "{{ __ufw_config_file }}"
+  register: __ufw_files
+
+# `ufw default` and `ufw logging` print the same whether or not they change
+# anything, so they run only when the files hold another value.
+- name: Set the default policies
+  ansible.builtin.command:
+    argv:
+      - ufw
+      - default
+      - "{{ item.policy }}"
+      - "{{ item.direction }}"
+  loop:
+    - { key: DEFAULT_INPUT_POLICY, policy: "{{ ufw_default_incoming }}", direction: incoming }
+    - { key: DEFAULT_OUTPUT_POLICY, policy: "{{ ufw_default_outgoing }}", direction: outgoing }
+    - { key: DEFAULT_FORWARD_POLICY, policy: "{{ ufw_default_routed }}", direction: routed }
+  loop_control:
+    label: "{{ item.direction }} {{ item.policy }}"
+  changed_when: true
+  when: __ufw_defaults is not search('(?m)^' ~ item.key ~ '="' ~ __ufw_policy_targets[item.policy] ~ '"$')
+  vars:
+    __ufw_defaults: "{{ __ufw_files.results[0].content | b64decode }}"
+
+- name: Set the log level
+  ansible.builtin.command:
+    argv:
+      - ufw
+      - logging
+      - "{{ ufw_logging }}"
+  changed_when: true
+  when: __ufw_config is not search('(?m)^LOGLEVEL=' ~ ufw_logging ~ '$')
+  vars:
+    __ufw_config: "{{ __ufw_files.results[1].content | b64decode }}"
+
+- name: Read whether ufw is enabled
+  ansible.builtin.command:
+    cmd: ufw status
+  register: __ufw_status
+  changed_when: false
+
+# --force skips the question whether to continue although SSH connections
+# may be cut; the role allowed the SSH port above.
+- name: Enable ufw
+  ansible.builtin.command:
+    cmd: ufw --force enable
+  changed_when: true
+  when:
+    - ufw_enabled
+    - __ufw_status.stdout is search('Status:\s+inactive')
+
+- name: Disable ufw
+  ansible.builtin.command:
+    cmd: ufw disable
+  changed_when: true
+  when:
+    - not ufw_enabled
+    - __ufw_status.stdout is search('Status:\s+active')
+
+# ufw.service loads the rules at boot when ufw is enabled; the package
+# enables it, and the role keeps it so.
+- name: Enable ufw's service at boot
+  ansible.builtin.systemd_service:
+    name: ufw.service
+    enabled: true
