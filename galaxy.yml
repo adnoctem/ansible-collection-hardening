@@ -1,11 +1,11 @@
 ---
-namespace: fmjstudios
+namespace: adnoctem
 name: hardening
 version: 0.0.1
 readme: README.md
 authors:
-  - Maximilian Gindorfer <info@fmj.dev>
-description: Ansible Collection for Initial Server Setup
+  - Maximilian Gindorfer <info@mvprowess.com>
+description: Ansible collection for server hardening
 license_file: "LICENSE"
 tags:
   - ubuntu
@@ -13,10 +13,10 @@ tags:
   - configuration
   - hardening
 dependencies: {}
-repository: http://example.com/repository
-documentation: http://docs.example.com
-homepage: https://fmj.dev
-issues: http://example.com/issue/tracker
+repository: https://github.com/adnoctem/ansible-collection-hardening
+documentation: https://github.com/adnoctem/ansible-collection-hardening
+homepage: https://github.com/adnoctem
+issues: https://github.com/adnoctem/ansible-collection-hardening/issues
 build_ignore:
   - .gitignore
   - LICENSE
