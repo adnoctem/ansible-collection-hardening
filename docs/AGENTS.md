@@ -1,7 +1,7 @@
 # AGENTS.md - `ansible-collection-hardening`
 
-`ansible-collection-hardening` is the Ansible collection `adnoctem.hardening`, roles that harden Debian and Ubuntu servers, starting with a
-ufw packet filter that keeps SSH open. It is MIT licensed. This file records what an agent otherwise gets wrong here; `docs/CONTRIBUTING.md` is the detailed guide.
+`ansible-collection-hardening` is the Ansible collection `adnoctem.hardening`, roles that harden Debian and Ubuntu servers with a
+ufw packet filter that keeps SSH open and with fail2ban. It is MIT licensed. This file records what an agent otherwise gets wrong here; `docs/CONTRIBUTING.md` is the detailed guide.
 
 ## Repository tasks
 

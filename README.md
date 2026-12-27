@@ -11,15 +11,14 @@
 [![Renovate](https://img.shields.io/badge/Renovate-enabled-brightgreen?logo=renovate&logoColor=1A1F6C)][renovate]
 [![PreCommit](https://img.shields.io/badge/PreCommit-enabled-brightgreen?logo=precommit&logoColor=FAB040)][precommit]
 
-`ansible-collection-hardening` is an open-source [MIT][license]-licensed Ansible collection, `adnoctem.hardening`, with roles that harden Debian and Ubuntu servers, starting with a ufw packet filter that keeps SSH open.
+`ansible-collection-hardening` is an open-source [MIT][license]-licensed Ansible collection, `adnoctem.hardening`, with roles that harden Debian and Ubuntu servers: a ufw packet filter that keeps SSH open, and fail2ban.
 
 ## 📖 Overview
 
 The collection hardens servers that face the internet. Its `ufw` role filters incoming traffic with ufw and never cuts off the SSH connection the
-play runs through. Its roles run from an operator's workstation or from AWX, and stop with a message on a system they do not support, or on
-input that could lock out the operator, before they change anything.
-
-The repository also holds a `fail2ban` role from 2023 that is untested and not part of the collection archive; whether it stays is open.
+play runs through. Its `fail2ban` role bans addresses that keep failing to log in, to SSH and to whatever else you give it a filter for. The
+roles run from an operator's workstation or from AWX, and stop with a message on a system they do not support, or on input that could lock out
+the operator, before they change anything.
 
 Every role is tested with [Molecule][molecule] in Docker containers that boot systemd, on Debian 13, Ubuntu 24.04 and Ubuntu 26.04, with
 ansible-core 2.21 and 2.22. A test applies the role, applies it a second time and fails if anything changed, and then checks the result on the
@@ -47,9 +46,10 @@ Read the [user guide][usage] for setup, configuration, everyday tasks and troubl
 
 ## 🛠️ Roles
 
-| Role              | Does                                                                                                          | Tested on                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| [`ufw`][ufw_role] | Filters incoming traffic with ufw; allows the SSH port the play connects through before it enables the filter | Debian 13, Ubuntu 24.04, Ubuntu 26.04 |
+| Role                        | Does                                                                                                               | Tested on                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| [`ufw`][ufw_role]           | Filters incoming traffic with ufw; allows the SSH port the play connects through before it enables the filter      | Debian 13, Ubuntu 24.04, Ubuntu 26.04 |
+| [`fail2ban`][fail2ban_role] | Bans addresses that keep failing to log in, with nftables or ufw; checks each file with fail2ban before it is used | Debian 13, Ubuntu 24.04, Ubuntu 26.04 |
 
 ### 🔃 Contributing
 
@@ -80,6 +80,7 @@ Ansible is a trademark of Red Hat, Inc. This project is not affiliated with or e
 [authors]: .github/AUTHORS
 [owners]: .github/CODEOWNERS
 [ufw_role]: roles/ufw/README.md
+[fail2ban_role]: roles/fail2ban/README.md
 [ci_testing_workflow]: https://github.com/adnoctem/ansible-collection-hardening/actions/workflows/testing.yaml
 
 <!-- General links -->

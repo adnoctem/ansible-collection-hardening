@@ -57,8 +57,19 @@ command itself, so the role needs no other collection.
 
 ## `fail2ban`
 
-A role from 2023 that is not tested, not documented in the usage guide and left out of the collection archive by `build_ignore`. The hooks and
-Super-Linter skip it. Whether it is rewritten or removed is open, and its origin has to be checked first; see the TODOs.
+Installs fail2ban and `python3-systemd` from the distribution and writes everything the role sets to one file,
+`/etc/fail2ban/jail.d/ansible.local`, which fail2ban reads after the distribution's own defaults. Filters of your own go to
+`/etc/fail2ban/filter.d/<name>.local`.
+
+- **Checked before use.** `ansible-fail2ban-check`, a shell script the role installs, copies `/etc/fail2ban` to a temporary directory, puts the new
+  file in its place and runs `fail2ban-client --test` on the copy. A file fail2ban rejects never replaces the one in use.
+- **The SSH jail** reads the systemd journal with `backend = systemd` and matches `ssh.service`, `sshd` and `sshd-session`. OpenSSH 9.8 and later,
+  on Debian 13 and Ubuntu 26.04, log failed logins from `sshd-session`.
+- **Bans** are enforced with fail2ban's own nftables table, which works whether or not ufw is enabled, or with ufw rules that `ufw status` shows.
+  Bans block the host's input chain only; ports Docker publishes are forwarded and not covered.
+- **Reload or restart.** A change reloads fail2ban. A change of `fail2ban_banaction` restarts it, because a reload drops the old ban action without
+  setting up the new one. Bans survive both, kept in fail2ban's database.
+- **Not covered.** Mail on a ban, and ban actions other than nftables and ufw.
 
 ## Tests
 

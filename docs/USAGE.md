@@ -1,8 +1,8 @@
 # `ansible-collection-hardening` Usage
 
 The collection `adnoctem.hardening` hardens servers that face the internet. Its `ufw` role filters incoming traffic with ufw without cutting off
-the SSH connection it runs through. This guide covers installing the collection, applying the role, opening and closing ports, and what to do
-when the role stops.
+the SSH connection it runs through, and its `fail2ban` role bans addresses that keep failing to log in. This guide covers installing the
+collection, applying the roles, opening and closing ports, banning, and what to do when a role stops.
 
 See the [README][readme] for an overview. Review the [security policy][security] before sharing diagnostics.
 
@@ -77,6 +77,7 @@ wrong type or value. The specification is the reference for every variable, its 
 
 ```shell
 ansible-doc --type role adnoctem.hardening.ufw
+ansible-doc --type role adnoctem.hardening.fail2ban
 ```
 
 Set the variables where Ansible's precedence puts them for your inventory, usually in `group_vars/` or in the play. The defaults are written in each
@@ -129,6 +130,53 @@ Removing a rule from the list does not delete it from ufw. List the rules with t
 `ufw_ssh_rule: limit` refuses an address that opens six or more connections within 30 seconds. It slows down password guessing, and it can also
 refuse an Ansible run that opens many connections at once; keep `allow` for hosts that AWX or a large inventory manages.
 
+### Ban repeated failed logins with fail2ban
+
+The `fail2ban` role watches the SSH server and bans an address for an hour after five failed logins within ten minutes, longer each time it comes
+back, up to a week. List the networks you administer from in `fail2ban_ignoreip`, so that mistyped logins cannot lock you out:
+
+```yaml
+- name: Ban repeated failed logins
+  hosts: servers
+  become: true
+  roles:
+    - role: adnoctem.hardening.ufw
+    - role: adnoctem.hardening.fail2ban
+      vars:
+        fail2ban_ignoreip:
+          - 198.51.100.0/24
+```
+
+Check the jails and the banned addresses on the host:
+
+```shell
+sudo fail2ban-client status sshd
+```
+
+Lift a ban with `sudo fail2ban-client set sshd unbanip <address>`.
+
+### Ban failed logins to an application
+
+Give fail2ban a filter that recognizes a failed login in the application's log, and a jail that reads the log with it:
+
+```yaml
+fail2ban_filters:
+  - name: myapp
+    definition: |
+      [Definition]
+      failregex = ^.* Login failed for .* from <HOST>$
+fail2ban_jails:
+  - name: myapp
+    settings:
+      filter: myapp
+      logpath: /var/log/myapp/access.log
+      port: http,https
+      maxretry: 3
+```
+
+Test a filter against a log before you add it with `fail2ban-regex /var/log/myapp/access.log /etc/fail2ban/filter.d/myapp.local`. A jail no
+longer listed is removed; a filter is removed with `state: absent`.
+
 ## Advanced use
 
 ### Keep a container's port off the network
@@ -150,6 +198,15 @@ does not manage it.
 
 A play with `connection: local`, or any connection that does not use SSH, has no SSH port of its own to keep open. Set `ufw_ssh_port` to the port
 sshd listens on, so that SSH stays reachable once ufw is enabled.
+
+### Enforce bans with ufw
+
+Bans are enforced with fail2ban's own nftables table by default, which works with or without ufw. `fail2ban_banaction: ufw` adds a ufw rule for
+each ban instead, which `sudo ufw status` lists. ufw has to be installed and enabled, so apply the `ufw` role first. A change of the ban action
+restarts fail2ban; the bans stay.
+
+Bans cover the host itself. Ports Docker publishes are forwarded to the container before fail2ban's rules see the traffic, so they are not
+protected.
 
 ### Disable the filter
 
@@ -177,6 +234,16 @@ The role refuses a rule that denies or rejects the SSH port, because ufw applies
 
 Log in through the provider's console and run `sudo ufw disable`. The rules stay, so check them with `sudo ufw status numbered`, delete the one in
 the way with `sudo ufw delete <number>` and enable ufw again with `sudo ufw enable`.
+
+### fail2ban rejects a jail or filter
+
+The role stops at "Write the filters" or "Write the jails" and shows fail2ban's message, such as `Unable to read the filter`. The file in use and
+the running fail2ban stay as they were. Correct the setting fail2ban names and apply the role again.
+
+### fail2ban banned an administrator
+
+Log in from another address or through the provider's console and run `sudo fail2ban-client unban <address>`. Add the network to
+`fail2ban_ignoreip` so that it does not happen again.
 
 <!-- INTERNAL REFERENCES -->
 

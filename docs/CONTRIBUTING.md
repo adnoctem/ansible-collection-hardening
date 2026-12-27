@@ -114,7 +114,7 @@ Split mixed work into separate commits.
 | Scope      | Covers                                                                 |
 | ---------- | ---------------------------------------------------------------------- |
 | `ufw`      | The `ufw` role, its scenario and its runner test                       |
-| `fail2ban` | The `fail2ban` role, which is not part of the collection archive       |
+| `fail2ban` | The `fail2ban` role and its scenario                                   |
 | `molecule` | The shared Molecule configuration, test systems and `default` scenario |
 | `deps`     | `pyproject.toml`, `uv.lock` and `tests/requirements.yml`               |
 | `actions`  | The workflows                                                          |
