@@ -9,17 +9,17 @@
 set -eu
 
 if [ "$#" -ne 2 ]; then
-	echo "Usage: $0 <path below /etc/fail2ban> <candidate file>" >&2
-	exit 2
+  echo "Usage: $0 <path below /etc/fail2ban> <candidate file>" >&2
+  exit 2
 fi
 
 target=$1
 candidate=$2
 case $target in
-/* | *..*)
-	echo "The path must lie below /etc/fail2ban: $target" >&2
-	exit 2
-	;;
+  /* | *..*)
+    echo "The path must lie below /etc/fail2ban: $target" >&2
+    exit 2
+    ;;
 esac
 
 copy=$(mktemp -d)
