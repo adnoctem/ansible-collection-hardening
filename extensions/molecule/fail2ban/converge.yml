@@ -1,0 +1,29 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Converge
+  hosts: molecule
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Apply the fail2ban role
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.fail2ban
+      vars:
+        fail2ban_ignoreip:
+          - 192.0.2.0/24
+        fail2ban_filters:
+          - name: molecule-app
+            definition: |
+              [Definition]
+              failregex = ^Login failed from <HOST> attempt \d+$
+              datepattern = {NONE}
+        fail2ban_jails:
+          - name: molecule-app
+            settings:
+              filter: molecule-app
+              logpath: /var/log/molecule-app.log
+              backend: polling
+              port: http,https
+              maxretry: 2

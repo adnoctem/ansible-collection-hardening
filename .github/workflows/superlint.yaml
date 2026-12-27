@@ -43,9 +43,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # CHANGELOG.md is semantic-release-generated; its per-version headings
           # legitimately repeat. The ASCII-armored signing key is base64.
-          # roles/fail2ban stays as it is until it is decided whether the
-          # role stays; see docs/TODO.md.
-          FILTER_REGEX_EXCLUDE: (.*CHANGELOG.md$|\.asc$|roles/fail2ban/)
+          FILTER_REGEX_EXCLUDE: (.*CHANGELOG.md$|\.asc$)
           BASH_EXEC_IGNORE_LIBRARIES: true
           # mostly false positives
           VALIDATE_SPELL_CODESPELL: false

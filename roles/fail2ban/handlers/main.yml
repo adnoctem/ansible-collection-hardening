@@ -1,7 +1,9 @@
 ---
-- name: Restart fail2ban
-  ansible.builtin.service:
-    name: "{{ fail2ban_service }}"
-    state: restarted
-  when:
-    - not ansible_check_mode | bool
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# fail2ban keeps its bans across a reload.
+- name: Reload fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    state: reloaded

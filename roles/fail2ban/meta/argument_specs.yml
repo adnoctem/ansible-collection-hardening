@@ -1,0 +1,122 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+argument_specs:
+  main:
+    short_description: Ban addresses that keep failing to log in, with fail2ban
+    description:
+      - Installs the distribution's fail2ban, writes its settings and jails to C(/etc/fail2ban/jail.d/ansible.local) and
+        each filter to C(/etc/fail2ban/filter.d/), and reloads fail2ban when they change. Bans survive the reload.
+      - fail2ban reads a copy of its configuration with each new file in place before the file replaces the one in
+        use.
+      - The jail for the SSH server reads the systemd journal and is on by default.
+      - Bans block traffic to the host itself. Containers that Docker publishes with C(--publish) are not protected,
+        because their traffic is forwarded and never reaches the host's input chain.
+      - Supports Debian 13 and Ubuntu 24.04 and 26.04 with systemd, and stops with a message on any other system.
+    author:
+      - Ad Noctem Collective
+    options:
+      fail2ban_banaction:
+        type: str
+        choices: [nftables, ufw]
+        default: nftables
+        description:
+          - How a ban is enforced. V(nftables) adds fail2ban's own table and works whether or not ufw is enabled.
+            V(ufw) adds a rule that C(ufw status) shows, and needs ufw to be installed and enabled.
+      fail2ban_bantime:
+        type: raw
+        default: 1h
+        description:
+          - How long a first ban lasts, in seconds or with a unit such as V(10m), V(1h) or V(1d).
+      fail2ban_bantime_increment:
+        type: bool
+        default: true
+        description:
+          - Ban an address that is banned again for longer each time, up to O(fail2ban_bantime_maxtime).
+      fail2ban_bantime_maxtime:
+        type: raw
+        default: 1w
+        description:
+          - The longest ban when O(fail2ban_bantime_increment) is on.
+      fail2ban_findtime:
+        type: raw
+        default: 10m
+        description:
+          - The window in which O(fail2ban_maxretry) failures lead to a ban.
+      fail2ban_maxretry:
+        type: int
+        default: 5
+        description:
+          - The failures within O(fail2ban_findtime) that lead to a ban.
+      fail2ban_ignoreip:
+        type: list
+        elements: str
+        default: []
+        description:
+          - Addresses and networks never banned, in addition to the host's own and the loopback addresses. List the
+            networks administrators connect from, so that mistyped logins cannot lock them out.
+      fail2ban_sshd:
+        type: bool
+        default: true
+        description:
+          - Watch the SSH server and ban addresses that fail to log in.
+      fail2ban_sshd_mode:
+        type: str
+        choices: [normal, ddos, extra, aggressive]
+        default: normal
+        description:
+          - Which failures of the SSH server count. V(aggressive) counts every kind fail2ban's sshd filter knows.
+      fail2ban_sshd_port:
+        type: str
+        default: ssh
+        description:
+          - The ports the SSH server listens on, as fail2ban names them, such as V(ssh) or V(22,2222).
+      fail2ban_filters:
+        type: list
+        elements: dict
+        default: []
+        description:
+          - Filters of your own, which jails in O(fail2ban_jails) name in their C(filter) setting.
+        options:
+          name:
+            type: str
+            required: true
+            description:
+              - The filter's name, in lowercase letters, digits, hyphens and underscores. It becomes
+                C(/etc/fail2ban/filter.d/<name>.local).
+          definition:
+            type: str
+            description:
+              - The filter file, with a C([Definition]) section and its C(failregex). Required unless O(fail2ban_filters[].state)
+                is V(absent).
+          state:
+            type: str
+            choices: [present, absent]
+            default: present
+            description:
+              - V(absent) removes the filter.
+      fail2ban_jails:
+        type: list
+        elements: dict
+        default: []
+        description:
+          - Jails in addition to the one for the SSH server. A jail no longer listed is removed.
+        options:
+          name:
+            type: str
+            required: true
+            description:
+              - The jail's name, in lowercase letters, digits, hyphens and underscores, other than V(sshd).
+          settings:
+            type: dict
+            default: {}
+            description:
+              - The jail's fail2ban options, such as C(filter), C(port), C(logpath), C(backend) or C(maxretry), each
+                written as it is given. C(enabled) is V(true) unless it is set.
+          state:
+            type: str
+            choices: [present, absent]
+            default: present
+            description:
+              - V(absent) removes the jail.

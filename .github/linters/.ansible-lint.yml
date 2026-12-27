@@ -9,9 +9,6 @@ exclude_paths:
   - .cache/
   - .venv/
   - .github/
-  # Kept as it was until it is decided whether the role stays; see
-  # docs/TODO.md. It is not part of the collection archive either.
-  - roles/fail2ban/
 
 skip_list:
   # ansible-lint 26.11 accepts requires_ansible only up to >=2.19.0, the

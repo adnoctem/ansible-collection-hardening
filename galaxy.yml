@@ -10,13 +10,14 @@ readme: README.md
 authors:
   - Ad Noctem Collective
   - MVProwess <info@mvprowess.com>
-description: Ansible roles that harden Debian and Ubuntu servers, starting with a ufw packet filter that keeps SSH open
+description: Ansible roles that harden Debian and Ubuntu servers, with a ufw packet filter that keeps SSH open and fail2ban
 license:
   - MIT
 tags:
   - security
   - firewall
   - ufw
+  - fail2ban
   - linux
 dependencies: {}
 repository: https://github.com/adnoctem/ansible-collection-hardening
@@ -39,7 +40,6 @@ build_ignore:
   - docs/CONTRIBUTING.md
   - docs/TODO.md
   - extensions
-  - roles/fail2ban
   - pyproject.toml
   - scripts
   - secrets

@@ -1,0 +1,22 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# python3-systemd lets fail2ban read the journal, where the SSH server
+# logs.
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: "{{ __fail2ban_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# A plain shell script, so the check needs nothing the role does not
+# install.
+- name: Install the script that checks a configuration file before it is used
+  ansible.builtin.copy:
+    src: check.sh
+    dest: "{{ __fail2ban_check }}"
+    owner: root
+    group: root
+    mode: "0755"

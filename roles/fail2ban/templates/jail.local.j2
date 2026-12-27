@@ -1,0 +1,30 @@
+# {{ ansible_managed }}
+# Written by the adnoctem.hardening.fail2ban role; changes here are replaced.
+
+[DEFAULT]
+banaction = {{ fail2ban_banaction }}
+banaction_allports = {{ __fail2ban_banaction_allports }}
+bantime = {{ fail2ban_bantime }}
+bantime.increment = {{ fail2ban_bantime_increment | lower }}
+bantime.maxtime = {{ fail2ban_bantime_maxtime }}
+findtime = {{ fail2ban_findtime }}
+maxretry = {{ fail2ban_maxretry }}
+ignoreself = true
+ignoreip = {{ (['127.0.0.1/8', '::1'] + fail2ban_ignoreip) | join(' ') }}
+
+# The SSH server logs to the journal. Its unit is ssh.service on Debian and
+# Ubuntu, and OpenSSH 9.8 and later log failures from sshd-session.
+[sshd]
+enabled = {{ fail2ban_sshd | lower }}
+mode = {{ fail2ban_sshd_mode }}
+port = {{ fail2ban_sshd_port }}
+backend = systemd
+journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd + _COMM=sshd-session
+{% for jail in __fail2ban_present_jails %}
+
+[{{ jail['name'] }}]
+{% set settings = {'enabled': 'true'} | combine(jail['settings'] | default({})) %}
+{% for key, value in settings.items() %}
+{{ key }} = {{ value | lower if value is boolean else value }}
+{% endfor %}
+{% endfor %}

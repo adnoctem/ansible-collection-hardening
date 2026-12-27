@@ -1,75 +1,22 @@
-# Ansible Role: Firewall
+# Ansible Role: `adnoctem.hardening.fail2ban`
 
-This role installs the security utility _Fail2Ban_ onto the server, configures the main application and its' jails according to the user-provided variables and makes sure to start the `fail2ban.service`. Furthermore the service is automatically enabled on the system so that it starts even after shutdown.
+Bans addresses that keep failing to log in. The role installs the distribution's fail2ban, watches the SSH server through the systemd journal, adds
+the filters and jails you list, and checks every file with fail2ban before it replaces the one in use.
 
-## Requirements
+Bans are enforced with nftables by default, or with ufw. They protect the host itself; ports Docker publishes are not covered.
 
-N/A
-
-## Role Variables
-
-Available variables are listed below, along with default values (see `defaults/main.yml`):
+Supports Debian 13 and Ubuntu 24.04 and 26.04 with systemd.
 
 ```yaml
-fail2ban_loglevel: INFO
-fail2ban_logtarget: /var/log/fail2ban.log
-
-fail2ban_ignoreself: "true"
-fail2ban_ignoreips:
-  - "127.0.0.1/8"
-  - "::1"
-  - "192.0.2.10"
-
-# In seconds
-fail2ban_bantime: 600
-fail2ban_findtime: 600
-
-fail2ban_maxretry: 5
-fail2ban_destemail: root@localhost
-fail2ban_sender: root@{{ ansible_fqdn }}
-
-# JAIL configuration
-fail2ban_sshd_enabled: true
-fail2ban_sshd_port: 4322
-fail2ban_sshd_log_path: /var/log/auth.log
-
-fail2ban_apache_enabled: true
-fail2ban_apache_ports:
-  - 80
-  - 443
-
-fail2ban_traefik_enabled: true
-fail2ban_traefik_ports:
-  - 80
-  - 443
-
-fail2ban_wordpress_enabled: true
-fail2ban_wordpress_ports:
-  - 80
-  - 443
-
-fail2ban_grafana_enabled: true
-fail2ban_grafana_ports:
-  - 80
-  - 443
+- name: Ban repeated failed logins
+  hosts: servers
+  become: true
+  roles:
+    - role: adnoctem.hardening.fail2ban
+      vars:
+        fail2ban_ignoreip:
+          - 198.51.100.0/24
 ```
 
-## Dependencies
-
-None.
-
-## Example Playbook
-
-```yaml
-    - hosts: all
-      roles:
-        - role: fail2ban
-```
-
-## License
-
-MIT
-
-## Author Information
-
-This role was created in 2023 by [Maximilian Gindorfer](https://github.com/mvprowess).
+Every variable is described in [`meta/argument_specs.yml`](meta/argument_specs.yml) and by `ansible-doc --type role adnoctem.hardening.fail2ban`.
+The [usage guide](../../docs/USAGE.md#ban-repeated-failed-logins-with-fail2ban) shows the common tasks.

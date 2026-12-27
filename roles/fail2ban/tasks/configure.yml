@@ -1,0 +1,72 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Write the filters
+  ansible.builtin.copy:
+    content: "{{ item['definition'] }}"
+    dest: /etc/fail2ban/filter.d/{{ item['name'] }}.local
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ __fail2ban_check }} filter.d/{{ item['name'] }}.local %s"
+  loop: "{{ __fail2ban_present_filters }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  notify: Reload fail2ban
+
+# Removed before the jails are written, so that their check sees the
+# filters that remain.
+- name: Remove the filters no longer wanted
+  ansible.builtin.file:
+    path: /etc/fail2ban/filter.d/{{ item['name'] }}.local
+    state: absent
+  loop: "{{ __fail2ban_absent_filters }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+  notify: Reload fail2ban
+
+- name: Look for the jail file in use
+  ansible.builtin.stat:
+    path: "{{ __fail2ban_jail_file }}"
+  register: __fail2ban_jail_file_stat
+
+- name: Read the jail file in use
+  ansible.builtin.slurp:
+    src: "{{ __fail2ban_jail_file }}"
+  register: __fail2ban_jail_file_before
+  when: __fail2ban_jail_file_stat.stat.exists
+
+- name: Write the jails
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: "{{ __fail2ban_jail_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ __fail2ban_check }} jail.d/ansible.local %s"
+  register: __fail2ban_jails_written
+  notify: Reload fail2ban
+
+# A reload drops the old ban action without setting up the new one, so a
+# change of fail2ban_banaction needs a restart. Bans survive both, because
+# fail2ban keeps them in its database.
+- name: Restart fail2ban to enforce bans another way # noqa: no-handler
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    state: restarted
+  when:
+    - __fail2ban_jails_written is changed
+    - __fail2ban_jail_file_stat.stat.exists
+    - __fail2ban_previous_banaction != fail2ban_banaction
+  vars:
+    __fail2ban_previous_banaction: >-
+      {{ __fail2ban_jail_file_before['content'] | b64decode | regex_findall(__fail2ban_banaction_line_pattern)
+         | first | default('') }}
+
+# The package does not start the service where policy-rc.d forbids it.
+- name: Start fail2ban now and at boot
+  ansible.builtin.systemd_service:
+    name: fail2ban.service
+    state: started
+    enabled: true

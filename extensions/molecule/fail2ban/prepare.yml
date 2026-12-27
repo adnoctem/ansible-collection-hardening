@@ -1,0 +1,35 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Prepare the test systems
+  ansible.builtin.import_playbook: ../resources/prepare.yml
+
+# The jail for SSH watches the SSH server, and the verify connects to it
+# from the neighboring test system.
+- name: Install an SSH server and client
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Install OpenSSH
+      ansible.builtin.apt:
+        name:
+          - openssh-client
+          - openssh-server
+        state: present
+
+    - name: Start the SSH server
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: started
+        enabled: true
+
+    # The log the converge's own jail watches.
+    - name: Create the test application's log
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/log/molecule-app.log
+        owner: root
+        group: root
+        mode: "0640"
+        force: false

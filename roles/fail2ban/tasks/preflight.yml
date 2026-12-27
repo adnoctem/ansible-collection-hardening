@@ -1,0 +1,79 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Stop unless the host runs a supported release with systemd
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['service_mgr'] == 'systemd'
+      - ansible_facts['distribution_release'] in __fail2ban_supported_releases.get(ansible_facts['distribution'], [])
+    fail_msg: >-
+      The fail2ban role supports Debian 13 (trixie) and Ubuntu 24.04 (noble) and 26.04 (resolute) with systemd. This
+      host runs {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      ({{ ansible_facts['distribution_release'] }}) with {{ ansible_facts['service_mgr'] }}.
+    quiet: true
+
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+
+- name: Stop if ufw is to ban but is not installed
+  ansible.builtin.assert:
+    that:
+      - fail2ban_banaction != 'ufw' or 'ufw' in ansible_facts['packages']
+    fail_msg: >-
+      fail2ban_banaction is ufw, but ufw is not installed. Apply adnoctem.hardening.ufw first, or use nftables.
+      Nothing was changed.
+    quiet: true
+
+- name: Stop if a global setting is malformed
+  ansible.builtin.assert:
+    that:
+      - fail2ban_bantime | string is match(__fail2ban_time_pattern)
+      - fail2ban_bantime_maxtime | string is match(__fail2ban_time_pattern)
+      - fail2ban_findtime | string is match(__fail2ban_time_pattern)
+      - fail2ban_maxretry > 0
+      - fail2ban_sshd_port is match(__fail2ban_port_pattern)
+      - fail2ban_ignoreip | reject('match', __fail2ban_address_pattern) | list | length == 0
+    fail_msg: >-
+      fail2ban_bantime, fail2ban_bantime_maxtime and fail2ban_findtime are times such as 600, 10m or 1h,
+      fail2ban_maxretry is above 0, fail2ban_sshd_port names ports such as ssh or 22,2222, and fail2ban_ignoreip lists
+      addresses or networks such as 192.0.2.0/24. Nothing was changed.
+    quiet: true
+
+- name: Stop if names repeat
+  ansible.builtin.assert:
+    that:
+      - fail2ban_filters | map(attribute='name') | unique | length == fail2ban_filters | length
+      - fail2ban_jails | map(attribute='name') | unique | length == fail2ban_jails | length
+    fail_msg: Each filter and each jail needs a name of its own. Nothing was changed.
+    quiet: true
+
+- name: Stop if a filter is malformed
+  ansible.builtin.assert:
+    that:
+      - item['name'] is match(__fail2ban_name_pattern)
+      - item['state'] | default('present') == 'absent' or item['definition'] | default('') is search(__fail2ban_definition_pattern)
+    fail_msg: >-
+      Filter {{ item['name'] }} needs a name of lowercase letters, digits, hyphens and underscores, and a definition
+      with a [Definition] section. Nothing was changed.
+    quiet: true
+  loop: "{{ fail2ban_filters }}"
+  loop_control:
+    label: "{{ item['name'] }}"
+
+- name: Stop if a jail is malformed
+  ansible.builtin.assert:
+    that:
+      - item['name'] is match(__fail2ban_name_pattern)
+      - item['name'] not in __fail2ban_reserved_jails
+      - item['settings'] | default({}) | dict2items | map(attribute='key') | reject('match', __fail2ban_setting_pattern) | list | length == 0
+      - item['settings'] | default({}) | dict2items | map(attribute='value') | map('string')
+        | select('search', __fail2ban_line_break_pattern) | list | length == 0
+    fail_msg: >-
+      Jail {{ item['name'] }} needs a name of lowercase letters, digits, hyphens and underscores other than
+      {{ __fail2ban_reserved_jails | join(', ') }}, and settings whose names are fail2ban options and whose values
+      fit on one line. The SSH jail is set with the fail2ban_sshd variables. Nothing was changed.
+    quiet: true
+  loop: "{{ fail2ban_jails }}"
+  loop_control:
+    label: "{{ item['name'] }}"

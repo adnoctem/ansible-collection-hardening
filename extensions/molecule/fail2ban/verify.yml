@@ -1,0 +1,205 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+- name: Verify the service and the jails
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Read the state of the fail2ban service
+      ansible.builtin.systemd_service:
+        name: fail2ban.service
+      register: __verify_service
+
+    - name: Ask fail2ban for its jails
+      ansible.builtin.command:
+        argv: [fail2ban-client, status]
+      register: __verify_status
+      changed_when: false
+
+    - name: Ask the SSH jail where it reads
+      ansible.builtin.command:
+        argv: [fail2ban-client, status, sshd]
+      register: __verify_sshd
+      changed_when: false
+
+    - name: Read the jail file
+      ansible.builtin.stat:
+        path: /etc/fail2ban/jail.d/ansible.local
+      register: __verify_jail_file
+
+    - name: Check the service, the jails and the file
+      ansible.builtin.assert:
+        that:
+          - __verify_service.status.ActiveState == 'active'
+          - __verify_service.status.UnitFileState == 'enabled'
+          - __verify_status.stdout is search('Jail list:\s+molecule-app, sshd')
+          - __verify_sshd.stdout is search('Journal matches:\s+_SYSTEMD_UNIT=ssh.service \+ _COMM=sshd \+ _COMM=sshd-session')
+          - __verify_jail_file.stat.mode == '0644'
+          - __verify_jail_file.stat.pw_name == 'root'
+        quiet: true
+
+- name: Verify a ban by the converge's own filter
+  hosts: molecule
+  gather_facts: false
+  tasks:
+    - name: Log two failed logins from a documentation address
+      ansible.builtin.lineinfile:
+        path: /var/log/molecule-app.log
+        line: Login failed from 198.51.100.7 attempt {{ item }}
+        insertafter: EOF
+      loop: [1, 2]
+      changed_when: false
+
+    # The test log has no timestamps, so fail2ban counts each line at the
+    # time it reads it.
+    - name: Wait until the jail bans the address
+      ansible.builtin.command:
+        argv: [fail2ban-client, status, molecule-app]
+      register: __verify_app
+      changed_when: false
+      until: "'198.51.100.7' in __verify_app.stdout"
+      retries: 15
+      delay: 2
+
+    - name: Read fail2ban's nftables table
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, f2b-table]
+      register: __verify_table
+      changed_when: false
+
+    - name: Check that nftables rejects the banned address
+      ansible.builtin.assert:
+        that:
+          - __verify_table.stdout is search('198\.51\.100\.7')
+        quiet: true
+
+- name: Verify SSH bans with nftables
+  hosts: molecule
+  gather_facts: true
+  vars:
+    __verify_hosts: "{{ ansible_play_hosts_all | sort }}"
+    __verify_index: "{{ __verify_hosts.index(inventory_hostname) }}"
+    __verify_next: "{{ __verify_hosts[(__verify_index | int + 1) % __verify_hosts | length] }}"
+    __verify_previous: "{{ __verify_hosts[__verify_index | int - 1] }}"
+    __verify_next_address: "{{ hostvars[__verify_next]['ansible_facts']['default_ipv4']['address'] }}"
+    __verify_previous_address: "{{ hostvars[__verify_previous]['ansible_facts']['default_ipv4']['address'] }}"
+  tasks:
+    - name: Fail to log in until banned
+      ansible.builtin.include_tasks: tasks/attack.yml
+
+- name: Verify that a jail fail2ban rejects leaves the configuration in use
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Read the jail file
+      ansible.builtin.slurp:
+        src: /etc/fail2ban/jail.d/ansible.local
+      register: __verify_before
+
+    - name: Apply the role with a jail whose filter does not exist
+      block:
+        - name: Apply the role
+          ansible.builtin.include_role:
+            name: adnoctem.hardening.fail2ban
+          vars:
+            fail2ban_jails:
+              - name: broken
+                settings:
+                  filter: no-such-filter
+                  logpath: /var/log/molecule-app.log
+                  backend: polling
+
+        - name: Fail because the role accepted the jail
+          ansible.builtin.fail:
+            msg: The role wrote a jail fail2ban cannot load.
+      rescue:
+        - name: Read the jail file after the failed run
+          ansible.builtin.slurp:
+            src: /etc/fail2ban/jail.d/ansible.local
+          register: __verify_after
+
+        - name: Ask fail2ban for its jails after the failed run
+          ansible.builtin.command:
+            argv: [fail2ban-client, status]
+          register: __verify_still
+          changed_when: false
+
+        - name: Check that the old file and fail2ban stayed as they were
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task['name'] == 'Write the jails'
+              - __verify_after.content == __verify_before.content
+              - __verify_still.stdout is search('Jail list:\s+molecule-app, sshd')
+            quiet: true
+
+- name: Verify the refusals
+  hosts: molecule
+  gather_facts: true
+  tasks:
+    - name: Run the role with each input it must refuse
+      ansible.builtin.include_tasks: tasks/refuse.yml
+      loop:
+        - banaction: ufw
+          stops_at: Stop if ufw is to ban but is not installed
+        - bantime: 1 hour
+          stops_at: Stop if a global setting is malformed
+        - ignoreip: [everyone]
+          stops_at: Stop if a global setting is malformed
+        - filters: [{ name: no-section, definition: "failregex = ^x <HOST>$" }]
+          stops_at: Stop if a filter is malformed
+        - jails: [{ name: sshd }]
+          stops_at: Stop if a jail is malformed
+        - jails: [{ name: split, settings: { logpath: "/var/log/a\nignoreip = 0.0.0.0/0" } }]
+          stops_at: Stop if a jail is malformed
+        - jails: [{ name: Upper }]
+          stops_at: Stop if a jail is malformed
+      loop_control:
+        loop_var: __verify_case
+        label: "{{ __verify_case['stops_at'] }}"
+
+- name: Verify SSH bans with ufw
+  hosts: molecule
+  gather_facts: true
+  vars:
+    __verify_hosts: "{{ ansible_play_hosts_all | sort }}"
+    __verify_index: "{{ __verify_hosts.index(inventory_hostname) }}"
+    __verify_next: "{{ __verify_hosts[(__verify_index | int + 1) % __verify_hosts | length] }}"
+    __verify_previous: "{{ __verify_hosts[__verify_index | int - 1] }}"
+    __verify_next_address: "{{ hostvars[__verify_next]['ansible_facts']['default_ipv4']['address'] }}"
+    __verify_previous_address: "{{ hostvars[__verify_previous]['ansible_facts']['default_ipv4']['address'] }}"
+  tasks:
+    - name: Lift the bans of the previous plays
+      ansible.builtin.command:
+        argv: [fail2ban-client, unban, --all]
+      changed_when: true
+
+    - name: Apply the ufw role
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.ufw
+      vars:
+        ufw_ssh_port: 22
+
+    - name: Apply the fail2ban role with ufw
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.fail2ban
+      vars:
+        fail2ban_banaction: ufw
+
+    - name: Apply the role's changes before the attack
+      ansible.builtin.meta: flush_handlers
+
+    - name: Fail to log in until banned
+      ansible.builtin.include_tasks: tasks/attack.yml
+
+    - name: Ask ufw for its rules
+      ansible.builtin.command:
+        argv: [ufw, status]
+      register: __verify_ufw
+      changed_when: false
+
+    - name: Check that ufw rejects the banned neighbor
+      ansible.builtin.assert:
+        that:
+          - __verify_ufw.stdout is search('REJECT\s+' ~ (__verify_previous_address | regex_escape))
+        quiet: true

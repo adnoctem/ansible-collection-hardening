@@ -1,0 +1,50 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# Included by ../verify.yml. Each test system fails to log in to the next
+# one until that one bans it, and then checks that it is refused.
+- name: Fail to log in to the next test system
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - "5"
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=no
+      - -o
+      - UserKnownHostsFile=/dev/null
+      - -o
+      - ConnectTimeout=3
+      - nosuchuser@{{ __verify_next_address }}
+      - "true"
+  register: __verify_login
+  changed_when: false
+  failed_when: __verify_login.rc == 0
+  loop: "{{ range(6) | list }}"
+  loop_control:
+    label: attempt {{ item + 1 }}
+
+- name: Wait until the previous test system has banned this one
+  ansible.builtin.command:
+    argv: [fail2ban-client, status, sshd]
+  register: __verify_sshd_status
+  changed_when: false
+  until: __verify_previous_address in __verify_sshd_status.stdout
+  retries: 15
+  delay: 2
+
+- name: Try to reach the next test system's SSH server once more
+  ansible.builtin.command:
+    argv: [timeout, "5", ssh, -o, BatchMode=yes, -o, ConnectTimeout=3, "nosuchuser@{{ __verify_next_address }}", "true"]
+  register: __verify_refused
+  changed_when: false
+  failed_when: __verify_refused.rc == 0
+
+- name: Check that the banned connection was refused before SSH answered
+  ansible.builtin.assert:
+    that:
+      - __verify_refused.stderr is search('Connection refused')
+    quiet: true

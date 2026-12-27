@@ -1,0 +1,27 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+# Included by ../verify.yml for each input the role must refuse.
+- name: Apply the role with an input it must refuse
+  block:
+    - name: Apply the role
+      ansible.builtin.include_role:
+        name: adnoctem.hardening.fail2ban
+      vars:
+        fail2ban_banaction: "{{ __verify_case['banaction'] | default('nftables') }}"
+        fail2ban_bantime: "{{ __verify_case['bantime'] | default('1h') }}"
+        fail2ban_ignoreip: "{{ __verify_case['ignoreip'] | default([]) }}"
+        fail2ban_filters: "{{ __verify_case['filters'] | default([]) }}"
+        fail2ban_jails: "{{ __verify_case['jails'] | default([]) }}"
+
+    - name: Fail because the role accepted the input
+      ansible.builtin.fail:
+        msg: The role accepted an input it must refuse.
+  rescue:
+    - name: Check that the role stopped at the expected check
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task['name'] == __verify_case['stops_at']
+        fail_msg: The role stopped at "{{ ansible_failed_task['name'] }}" instead of "{{ __verify_case['stops_at'] }}".
+        quiet: true

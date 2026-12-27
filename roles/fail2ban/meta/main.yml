@@ -1,0 +1,23 @@
+---
+# Copyright Ad Noctem Collective
+# SPDX-License-Identifier: MIT
+
+galaxy_info:
+  author: Ad Noctem Collective
+  description: Ban addresses that keep failing to log in, with fail2ban
+  license: MIT
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Debian
+      versions:
+        - trixie
+    - name: Ubuntu
+      versions:
+        - noble
+        - resolute
+  galaxy_tags:
+    - fail2ban
+    - ssh
+    - security
+
+dependencies: []
