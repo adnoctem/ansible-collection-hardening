@@ -42,7 +42,8 @@ ansible-galaxy collection install git+ssh://git@github.com/adnoctem/ansible-coll
             proto: tcp
 ```
 
-Read the [user guide][usage] for setup, configuration, everyday tasks and troubleshooting.
+Read the [user guide][usage] for setup, configuration, everyday tasks and troubleshooting, and the [upgrade guide][upgrading] before moving to
+a newer version.
 
 ## 🛠️ Roles
 
@@ -74,6 +75,7 @@ Ansible is a trademark of Red Hat, Inc. This project is not affiliated with or e
 
 [license]: LICENSE
 [usage]: docs/USAGE.md
+[upgrading]: docs/UPGRADING.md
 [contributing]: docs/CONTRIBUTING.md
 [conduct]: docs/CODE_OF_CONDUCT.md
 [security]: docs/SECURITY.md
